@@ -109,11 +109,19 @@ impl FieldElement {
 
     /// Returns the multiplicative inverse of self, if self is non-zero.
     pub fn invert(&self) -> CtOption<Self> {
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::field_invert(self);
+
+        #[cfg(not(target_os = "zkvm"))]
         self.0.invert().map(Self)
     }
 
     /// Returns the multiplicative inverse of self, if self is non-zero.
     pub fn invert_vartime(&self) -> CtOption<Self> {
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::field_invert(self);
+
+        #[cfg(not(target_os = "zkvm"))]
         self.0.invert_vartime().map(Self)
     }
 

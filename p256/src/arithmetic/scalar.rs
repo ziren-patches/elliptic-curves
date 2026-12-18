@@ -107,6 +107,10 @@ impl Scalar {
 
     /// Compute scalar inversion: `1 / self`.
     pub fn invert(&self) -> CtOption<Self> {
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::scalar_invert(self);
+
+        #[cfg(not(target_os = "zkvm"))]
         self.0
             .invert_odd_mod(const { &Odd::from_be_hex(ORDER_HEX) })
             .map(Self)
@@ -115,6 +119,10 @@ impl Scalar {
 
     /// Compute scalar inversion: `1 / self` in variable-time.
     pub fn invert_vartime(&self) -> CtOption<Self> {
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::scalar_invert(self);
+
+        #[cfg(not(target_os = "zkvm"))]
         self.0
             .invert_odd_mod_vartime(const { &Odd::from_be_hex(ORDER_HEX) })
             .map(Self)

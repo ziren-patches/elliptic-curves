@@ -11,6 +11,8 @@ pub(crate) mod scalar;
 mod hash2curve;
 #[cfg(feature = "precomputed-tables")]
 mod tables;
+#[cfg(target_os = "zkvm")]
+mod zkvm;
 
 use self::{field::FieldElement, scalar::Scalar};
 use crate::NistP256;
@@ -43,10 +45,12 @@ impl PrimeCurveArithmetic for NistP256 {
 impl PrimeCurveParams for NistP256 {
     type PointArithmetic = point_arithmetic::EquationAIsMinusThree;
 
-    #[cfg(not(feature = "precomputed-tables"))]
+    #[cfg(target_os = "zkvm")]
+    type Backend = zkvm::Precompiles;
+    #[cfg(all(not(feature = "precomputed-tables"), not(target_os = "zkvm")))]
     type Backend = primeorder::mul_backend::VariableOnly;
     // TODO(tarcieri): use `primeorder::mul_backend::PrecomputedTables` when MSRV 1.90
-    #[cfg(feature = "precomputed-tables")]
+    #[cfg(all(feature = "precomputed-tables", not(target_os = "zkvm")))]
     type Backend = tables::backend::PrecomputedTables;
 
     /// a = -3
