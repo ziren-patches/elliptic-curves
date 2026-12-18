@@ -1,5 +1,7 @@
 //! Scalar field arithmetic.
 
+#![cfg_attr(target_os = "zkvm", allow(dead_code, unused_imports, unused_variables))]
+
 use crate::{FieldBytes, NonZeroScalar, ORDER, ORDER_HEX, Secp256k1, WideBytes};
 use core::iter::{Product, Sum};
 use elliptic_curve::{
@@ -137,15 +139,25 @@ impl Scalar {
 
     /// Returns the multiplicative inverse of self, if self is non-zero.
     pub fn invert(&self) -> CtOption<Self> {
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::scalar_invert(self);
+
+        #[cfg(not(target_os = "zkvm"))]
         let inv = self.retrieve().invert_odd_mod(&ORDER);
 
+        #[cfg(not(target_os = "zkvm"))]
         CtOption::from(inv).map(Self::from_uint_unchecked)
     }
 
     /// Returns the multiplicative inverse of self in variable-time, if self is non-zero.
     pub fn invert_vartime(&self) -> CtOption<Self> {
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::scalar_invert(self);
+
+        #[cfg(not(target_os = "zkvm"))]
         let inv = self.retrieve().invert_odd_mod_vartime(&ORDER);
 
+        #[cfg(not(target_os = "zkvm"))]
         CtOption::from(inv).map(Self::from_uint_unchecked)
     }
 

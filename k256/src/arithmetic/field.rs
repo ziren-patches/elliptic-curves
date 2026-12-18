@@ -1,5 +1,6 @@
 //! Field arithmetic modulo p = 2^256 - 2^32 - 2^9 - 2^8 - 2^7 - 2^6 - 2^4 - 1
 
+#![cfg_attr(target_os = "zkvm", allow(dead_code, unused_imports, unused_variables))]
 #![allow(clippy::assign_op_pattern, clippy::op_ref)]
 
 use cpubits::{cfg_if, cpubits};
@@ -176,10 +177,15 @@ impl FieldElement {
     /// The result has magnitude 1 and is normalized.
     #[inline]
     pub fn invert(&self) -> CtOption<Self> {
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::field_invert(self);
+
+        #[cfg(not(target_os = "zkvm"))]
         let inv = self
             .retrieve()
             .invert_odd_mod(const { &Odd::from_be_hex(MODULUS_HEX) });
 
+        #[cfg(not(target_os = "zkvm"))]
         CtOption::from(inv).map(|uint| Self(FieldElementImpl::from_u256_unchecked(uint)))
     }
 
@@ -188,50 +194,61 @@ impl FieldElement {
     /// The result has magnitude 1 and is normalized.
     #[inline]
     pub fn invert_vartime(&self) -> CtOption<Self> {
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::field_invert(self);
+
+        #[cfg(not(target_os = "zkvm"))]
         let inv = self
             .retrieve()
             .invert_odd_mod_vartime(const { &Odd::from_be_hex(MODULUS_HEX) });
 
+        #[cfg(not(target_os = "zkvm"))]
         CtOption::from(inv).map(|uint| Self(FieldElementImpl::from_u256_unchecked(uint)))
     }
 
     /// Returns the square root of self mod p, or `None` if no square root exists.
     /// The result has magnitude 1, but is not normalized.
     pub fn sqrt(&self) -> CtOption<Self> {
-        /*
-        Given that p is congruent to 3 mod 4, we can compute the square root of
-        a mod p as the (p+1)/4'th power of a.
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::field_sqrt(self);
 
-        As (p+1)/4 is an even number, it will have the same result for a and for
-        (-a). Only one of these two numbers actually has a square root however,
-        so we test at the end by squaring and comparing to the input.
-        Also because (p+1)/4 is an even number, the computed square root is
-        itself always a square (a ** ((p+1)/4) is the square of a ** ((p+1)/8)).
-        */
+        #[cfg(not(target_os = "zkvm"))]
+        {
+            /*
+            Given that p is congruent to 3 mod 4, we can compute the square root of
+            a mod p as the (p+1)/4'th power of a.
 
-        // The binary representation of (p + 1)/4 has 3 blocks of 1s, with lengths in
-        // { 2, 22, 223 }. Use an addition chain to calculate 2^n - 1 for each block:
-        // 1, [2], 3, 6, 9, 11, [22], 44, 88, 176, 220, [223]
+            As (p+1)/4 is an even number, it will have the same result for a and for
+            (-a). Only one of these two numbers actually has a square root however,
+            so we test at the end by squaring and comparing to the input.
+            Also because (p+1)/4 is an even number, the computed square root is
+            itself always a square (a ** ((p+1)/4) is the square of a ** ((p+1)/8)).
+            */
 
-        let x2 = self.pow2k(1).mul(self);
-        let x3 = x2.pow2k(1).mul(self);
-        let x6 = x3.pow2k(3).mul(&x3);
-        let x9 = x6.pow2k(3).mul(&x3);
-        let x11 = x9.pow2k(2).mul(&x2);
-        let x22 = x11.pow2k(11).mul(&x11);
-        let x44 = x22.pow2k(22).mul(&x22);
-        let x88 = x44.pow2k(44).mul(&x44);
-        let x176 = x88.pow2k(88).mul(&x88);
-        let x220 = x176.pow2k(44).mul(&x44);
-        let x223 = x220.pow2k(3).mul(&x3);
+            // The binary representation of (p + 1)/4 has 3 blocks of 1s, with lengths in
+            // { 2, 22, 223 }. Use an addition chain to calculate 2^n - 1 for each block:
+            // 1, [2], 3, 6, 9, 11, [22], 44, 88, 176, 220, [223]
 
-        // The final result is then assembled using a sliding window over the blocks.
-        let res = x223.pow2k(23).mul(&x22).pow2k(6).mul(&x2).pow2k(2);
+            let x2 = self.pow2k(1).mul(self);
+            let x3 = x2.pow2k(1).mul(self);
+            let x6 = x3.pow2k(3).mul(&x3);
+            let x9 = x6.pow2k(3).mul(&x3);
+            let x11 = x9.pow2k(2).mul(&x2);
+            let x22 = x11.pow2k(11).mul(&x11);
+            let x44 = x22.pow2k(22).mul(&x22);
+            let x88 = x44.pow2k(44).mul(&x44);
+            let x176 = x88.pow2k(88).mul(&x88);
+            let x220 = x176.pow2k(44).mul(&x44);
+            let x223 = x220.pow2k(3).mul(&x3);
 
-        let is_root = (res.mul(&res).negate(1) + self).normalizes_to_zero();
+            // The final result is then assembled using a sliding window over the blocks.
+            let res = x223.pow2k(23).mul(&x22).pow2k(6).mul(&x2).pow2k(2);
 
-        // Only return Some if it's the square root.
-        CtOption::new(res, is_root)
+            let is_root = (res.mul(&res).negate(1) + self).normalizes_to_zero();
+
+            // Only return Some if it's the square root.
+            CtOption::new(res, is_root)
+        }
     }
 
     /// Get the field modulus as a [`BigUint`].

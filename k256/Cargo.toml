@@ -32,6 +32,10 @@ sha2 = { version = "0.11", optional = true, default-features = false }
 signature = { version = "3", optional = true }
 wnaf = { version = "0.14", default-features = false }
 
+# Ziren patch: the precompiles of the zkVM.
+[target.'cfg(target_os = "zkvm")'.dependencies]
+zkm-lib = { git = "https://github.com/ProjectZKM/Ziren", tag = "v2.0.0", default-features = false }
+
 [dev-dependencies]
 criterion = "0.7"
 ecdsa-core = { version = "0.17", package = "ecdsa", default-features = false, features = ["dev"] }

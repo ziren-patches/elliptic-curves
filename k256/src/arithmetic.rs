@@ -5,6 +5,8 @@ mod field;
 mod mul;
 pub(crate) mod projective;
 pub(crate) mod scalar;
+#[cfg(target_os = "zkvm")]
+mod zkvm;
 
 #[cfg(test)]
 mod dev;

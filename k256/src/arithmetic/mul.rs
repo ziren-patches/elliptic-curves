@@ -34,6 +34,8 @@
 //! (Note that 'd' is also equal to the curve order here because `[a1,b1]` and `[a2,b2]` are found
 //! as outputs of the Extended Euclidean Algorithm on inputs 'order' and 'lambda').
 
+#![cfg_attr(target_os = "zkvm", allow(dead_code, unused_imports, unused_variables))]
+
 mod glv;
 
 use super::{ProjectivePoint, scalar::Scalar};
@@ -65,46 +67,70 @@ type WnafScalar = wnaf::WnafScalar<Scalar, WnafWindowSize>;
 
 impl<const N: usize> LinearCombination<[(ProjectivePoint, Scalar); N]> for ProjectivePoint {
     fn lincomb(points_and_scalars: &[(ProjectivePoint, Scalar); N]) -> Self {
-        let mut tables = [(LookupTable::default(), LookupTable::default()); N];
-        let mut digits: [(Radix16Decomposition<U33>, Radix16Decomposition<U33>); N] =
-            array::from_fn(|_| Default::default());
-        lincomb(points_and_scalars, &mut tables, &mut digits)
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::lincomb(points_and_scalars);
+
+        #[cfg(not(target_os = "zkvm"))]
+        {
+            let mut tables = [(LookupTable::default(), LookupTable::default()); N];
+            let mut digits: [(Radix16Decomposition<U33>, Radix16Decomposition<U33>); N] =
+                array::from_fn(|_| Default::default());
+            lincomb(points_and_scalars, &mut tables, &mut digits)
+        }
     }
 
     fn lincomb_vartime(points_and_scalars: &[(ProjectivePoint, Scalar); N]) -> Self {
-        let decomposed: [_; N] = array::from_fn(|i| {
-            let (x, k) = &points_and_scalars[i];
-            glv::decompose_wnaf(x, k)
-        });
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::lincomb(points_and_scalars);
 
-        lincomb_vartime_glv_wnaf(&decomposed)
+        #[cfg(not(target_os = "zkvm"))]
+        {
+            let decomposed: [_; N] = array::from_fn(|i| {
+                let (x, k) = &points_and_scalars[i];
+                glv::decompose_wnaf(x, k)
+            });
+
+            lincomb_vartime_glv_wnaf(&decomposed)
+        }
     }
 }
 
 impl LinearCombination<[(ProjectivePoint, Scalar)]> for ProjectivePoint {
     #[cfg(feature = "alloc")]
     fn lincomb(points_and_scalars: &[(ProjectivePoint, Scalar)]) -> Self {
-        let mut tables =
-            vec![(LookupTable::default(), LookupTable::default()); points_and_scalars.len()];
-        let mut digits = vec![
-            (
-                Radix16Decomposition::<U33>::default(),
-                Radix16Decomposition::<U33>::default(),
-            );
-            points_and_scalars.len()
-        ];
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::lincomb(points_and_scalars);
 
-        lincomb(points_and_scalars, &mut tables, &mut digits)
+        #[cfg(not(target_os = "zkvm"))]
+        {
+            let mut tables =
+                vec![(LookupTable::default(), LookupTable::default()); points_and_scalars.len()];
+            let mut digits = vec![
+                (
+                    Radix16Decomposition::<U33>::default(),
+                    Radix16Decomposition::<U33>::default(),
+                );
+                points_and_scalars.len()
+            ];
+
+            lincomb(points_and_scalars, &mut tables, &mut digits)
+        }
     }
 
     #[cfg(feature = "alloc")]
     fn lincomb_vartime(points_and_scalars: &[(ProjectivePoint, Scalar)]) -> Self {
-        let decomposed: Vec<_> = points_and_scalars
-            .iter()
-            .map(|(x, k)| glv::decompose_wnaf(x, k))
-            .collect();
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::lincomb(points_and_scalars);
 
-        lincomb_vartime_glv_wnaf(&decomposed)
+        #[cfg(not(target_os = "zkvm"))]
+        {
+            let decomposed: Vec<_> = points_and_scalars
+                .iter()
+                .map(|(x, k)| glv::decompose_wnaf(x, k))
+                .collect();
+
+            lincomb_vartime_glv_wnaf(&decomposed)
+        }
     }
 }
 
@@ -178,7 +204,10 @@ impl ProjectivePoint {
     /// Calculates `k * G`, where `G` is the generator.
     #[must_use]
     pub fn mul_by_generator(k: &Scalar) -> ProjectivePoint {
-        #[cfg(feature = "precomputed-tables")]
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::lincomb(&[(ProjectivePoint::GENERATOR, *k)]);
+
+        #[cfg(all(feature = "precomputed-tables", not(target_os = "zkvm")))]
         {
             let digits = Radix16Decomposition::<U65>::new(k);
             let table = *BASEPOINT_TABLE;
@@ -196,7 +225,7 @@ impl ProjectivePoint {
             acc + acc2
         }
 
-        #[cfg(not(feature = "precomputed-tables"))]
+        #[cfg(all(not(feature = "precomputed-tables"), not(target_os = "zkvm")))]
         {
             ProjectivePoint::GENERATOR * k
         }
@@ -205,7 +234,10 @@ impl ProjectivePoint {
     /// Calculates `k * G` in variable-time, where `G` is the generator.
     #[must_use]
     pub fn mul_by_generator_vartime(k: &Scalar) -> ProjectivePoint {
-        #[cfg(feature = "precomputed-tables")]
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::lincomb(&[(ProjectivePoint::GENERATOR, *k)]);
+
+        #[cfg(all(feature = "precomputed-tables", not(target_os = "zkvm")))]
         {
             let digits = Radix16Decomposition::<U65>::new(k);
             let table = *BASEPOINT_TABLE;
@@ -225,7 +257,7 @@ impl ProjectivePoint {
             acc + acc2
         }
 
-        #[cfg(not(feature = "precomputed-tables"))]
+        #[cfg(all(not(feature = "precomputed-tables"), not(target_os = "zkvm")))]
         {
             ProjectivePoint::GENERATOR.mul_vartime(k)
         }
@@ -240,10 +272,16 @@ fn mul(x: &ProjectivePoint, k: &Scalar) -> ProjectivePoint {
 /// Variable-time `k * self` using width-5 wNAF + GLV endomorphism.
 #[inline]
 fn mul_vartime(x: &ProjectivePoint, k: &Scalar) -> ProjectivePoint {
-    let mut bases = [WnafBase::default(), WnafBase::default()];
-    let mut scalars = [WnafScalar::default(), WnafScalar::default()];
-    glv::decompose_wnaf_into(x, k, &mut bases, &mut scalars);
-    WnafBase::multiscalar_mul([(&bases[0], &scalars[0]), (&bases[1], &scalars[1])].into_iter())
+    #[cfg(target_os = "zkvm")]
+    return super::zkvm::lincomb(&[(*x, *k)]);
+
+    #[cfg(not(target_os = "zkvm"))]
+    {
+        let mut bases = [WnafBase::default(), WnafBase::default()];
+        let mut scalars = [WnafScalar::default(), WnafScalar::default()];
+        glv::decompose_wnaf_into(x, k, &mut bases, &mut scalars);
+        WnafBase::multiscalar_mul([(&bases[0], &scalars[0]), (&bases[1], &scalars[1])].into_iter())
+    }
 }
 
 impl Mul<Scalar> for ProjectivePoint {
@@ -301,11 +339,16 @@ impl MulByGeneratorVartime for ProjectivePoint {
     }
 
     fn mul_by_generator_and_mul_add_vartime(a: &Self::Scalar, b: &Self::Scalar, p: &Self) -> Self {
+        #[cfg(target_os = "zkvm")]
+        return super::zkvm::lincomb(&[(ProjectivePoint::GENERATOR, *a), (*p, *b)]);
+
+        #[cfg(not(target_os = "zkvm"))]
         let decomposed = [
             glv::decompose_wnaf(&ProjectivePoint::GENERATOR, a),
             glv::decompose_wnaf(p, b),
         ];
 
+        #[cfg(not(target_os = "zkvm"))]
         lincomb_vartime_glv_wnaf(&decomposed)
     }
 }
