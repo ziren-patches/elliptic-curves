@@ -199,8 +199,15 @@ use alloc::vec::Vec;
 /// - `x`: The field element to square root.
 /// - `modulus`: The modulus to square root with respect to.
 /// - `nqr`: The non-quadratic residue wrt the modulus.
+///
+/// The result says whether the root is one of the element itself. Neither value is trusted: the
+/// caller has to check the root by a multiplication.
+///
+/// # Panics
+/// Panics if the status is not one byte that is 0 or 1. It becomes a `Choice`, for which any
+/// other value is neither true nor false.
 #[cfg(target_os = "zkvm")]
-pub(crate) fn call_sqrt_hook(x: &[u8], modulus: &'static str, nqr: &[u8]) -> (u8, Vec<u8>) {
+pub(crate) fn call_sqrt_hook(x: &[u8], modulus: &'static str, nqr: &[u8]) -> (bool, Vec<u8>) {
     zkm_lib::unconstrained! {
         let mut buf = Vec::new();
         buf.extend_from_slice(&32_u32.to_be_bytes());
@@ -214,10 +221,14 @@ pub(crate) fn call_sqrt_hook(x: &[u8], modulus: &'static str, nqr: &[u8]) -> (u8
         );
     }
 
-    let status: u8 = zkm_lib::io::read_vec().first().copied().expect("sqrt hook should have a status");
+    let is_square = match zkm_lib::io::read_vec().as_slice() {
+        [0] => false,
+        [1] => true,
+        _ => panic!("the status of the sqrt hook is not 0 or 1"),
+    };
     let result = zkm_lib::io::read_vec();
 
-    (status, result)
+    (is_square, result)
 }
 
 /// Call the zkm inverse hook.

@@ -305,17 +305,17 @@ impl Field for Scalar {
         #[allow(non_snake_case)]
         let NQR: Scalar = Scalar::from_u128(7);
 
-        let (status, result) = crate::call_sqrt_hook(&self.to_bytes(), ORDER_HEX, NQR.to_bytes().as_slice());
+        let (is_square, result) = crate::call_sqrt_hook(&self.to_bytes(), ORDER_HEX, NQR.to_bytes().as_slice());
         let result = FieldBytes::from_slice(result.as_slice());
         let result = Scalar::from_repr(*result).unwrap();
 
-        if status == 0 {
+        if !is_square {
             assert!(result * result == *self * &NQR, "Sqrt hook returned invalid hint, NQR root didnt match.");
         } else {
             assert!(result * result == *self, "Sqrt hook returned invalid hint, sqrt is invalid.");
         }
 
-        CtOption::new(result, Choice::from(status))
+        CtOption::new(result, Choice::from(is_square as u8))
     }
 
     fn sqrt_ratio(num: &Self, div: &Self) -> (Choice, Self) {
